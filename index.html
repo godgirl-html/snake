@@ -7,33 +7,41 @@
 <script src="https://telegram.org"></script>
 <style>
 body{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#161616;color:#fff;font-family:sans-serif;user-select:none;overflow:hidden}
-.header{display:flex;justify-content:space-between;align-items:center;width:340px;margin-bottom:10px}
-.stats{display:flex;gap:15px;font-size:18px;font-weight:bold}
-.box{position:relative;width:340px;height:340px}
+.header{display:flex;justify-content:space-between;align-items:center;width:360px;margin-bottom:8px}
+.stats{display:flex;gap:15px;font-size:17px;font-weight:bold}
+.box{position:relative;width:360px;height:270px}
 canvas{border:2px solid #444;background:#0a0a0a;display:block}
-#menu{position:absolute;top:2px;left:2px;width:340px;height:340px;background:rgba(15,15,15,.95);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:10}
-h1{margin:0 0 8px;letter-spacing:3px;color:#32d74b}
-select{padding:6px 10px;background:#2c2c2c;color:#fff;border:1px solid #555;border-radius:6px}
-button{padding:12px 20px;font-size:16px;font-weight:bold;cursor:pointer;border:none;border-radius:8px;background:#28a745;color:#fff;width:220px}
+.ovl{position:absolute;top:2px;left:2px;width:360px;height:270px;background:rgba(15,15,15,.95);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;z-index:10;text-align:center}
+h1{margin:0 0 4px;letter-spacing:2px;color:#32d74b;font-size:26px}
+select{padding:5px 8px;background:#2c2c2c;color:#fff;border:1px solid #555;border-radius:6px}
+button{padding:11px 18px;font-size:15px;font-weight:bold;cursor:pointer;border:none;border-radius:8px;background:#28a745;color:#fff;width:220px}
 button.bot{background:#007bff}
-button.sm{padding:6px 12px;font-size:14px;width:auto;background:#3a3a3a}
+button.sm{padding:5px 12px;font-size:13px;width:auto;background:#3a3a3a}
 .hidden{display:none!important}
-.ctrl{display:grid;grid-template-columns:repeat(3,65px);grid-template-rows:repeat(2,55px);gap:8px;margin-top:15px}
-.cbtn{width:65px;height:55px;background:#2c2c2c;border:1px solid #444;border-radius:10px;font-size:22px;padding:0}
+.ctrl{display:grid;grid-template-columns:repeat(3,65px);grid-template-rows:repeat(2,52px);gap:8px;margin-top:14px}
+.cbtn{width:65px;height:52px;background:#2c2c2c;border:1px solid #444;border-radius:10px;font-size:22px;padding:0}
 </style>
 </head>
 <body>
 <div class="header">
-<div class="stats"><div>Счёт: <span id="sc">0</span></div><div style="color:#888">Рекорд: <span id="hs">0</span></div></div>
+<div class="stats"><div>Счёт: <span id="sc">0</span> / 296</div><div style="color:#888">Рекорд: <span id="hs">0</span></div></div>
 <button type="button" id="mBtn" class="sm hidden">В меню</button>
 </div>
 <div class="box">
-<canvas id="g" width="340" height="340"></canvas>
-<div id="menu">
+<canvas id="g" width="360" height="270"></canvas>
+<div id="menu" class="ovl">
 <h1>ЗМЕЙКА</h1>
 <div>Скорость: <select id="spd"><option value="22">Медленная</option><option value="14" selected>Средняя</option><option value="9">Быстрая</option><option value="1">Максимум (бот)</option></select></div>
 <button type="button" id="bHum">Играть самому</button>
 <button type="button" id="bBot" class="bot">Запустить Бота (ИИ)</button>
+</div>
+<div id="win" class="ovl hidden">
+<div style="font-size:48px">🏆</div>
+<h1 style="color:#ffd60a">ПОБЕДА!</h1>
+<div style="color:#ccc;font-size:14px">Заполнены все 300 клеток!</div>
+<div style="font-size:16px;font-weight:bold">Финальный счёт: <span id="wSc">296</span></div>
+<button type="button" id="bAgn">Сыграть ещё раз</button>
+<button type="button" id="bWinM" class="sm" style="width:220px">В главное меню</button>
 </div>
 </div>
 <div class="ctrl" id="tc">
@@ -42,68 +50,104 @@ button.sm{padding:6px 12px;font-size:14px;width:auto;background:#3a3a3a}
 </div>
 <script>
 const tg=window.Telegram?window.Telegram.WebApp:null;if(tg)tg.expand();
-const c=document.getElementById('g'),ctx=c.getContext('2d'),scEl=document.getElementById('sc'),hsEl=document.getElementById('hs'),menu=document.getElementById('menu'),mBtn=document.getElementById('mBtn'),spd=document.getElementById('spd'),tc=document.getElementById('tc');
-const G=20,T=c.width/G;let sc=0,hs=0,cnt=0,lim=14,run=0,bot=0,sn={},ap={},path=[];
+const c=document.getElementById('g'),ctx=c.getContext('2d'),scEl=document.getElementById('sc'),hsEl=document.getElementById('hs'),menu=document.getElementById('menu'),win=document.getElementById('win'),mBtn=document.getElementById('mBtn'),spd=document.getElementById('spd'),tc=document.getElementById('tc');
+const G=18,W=20,H=15,MAX=W*H; // 20x15 = 300 клеток
+let sc=0,hs=0,cnt=0,lim=14,run=0,bot=0,sn={},ap={};
 const rnd=m=>Math.floor(Math.random()*m);
-const D=[{dx:G,dy:0},{dx:-G,dy:0},{dx:0,dy:G},{dx:0,dy:-G}];
-function spAp(){if(sn.c.length>=T*T){showM();return}let v=0;while(!v){ap.x=rnd(T)*G;ap.y=rnd(T)*G;v=!sn.c.some(e=>e.x===ap.x&&e.y===ap.y)}}
-function start(b){bot=b;run=1;lim=+spd.value;sc=0;path=[];scEl.innerText=0;sn={x:160,y:160,dx:G,dy:0,c:[{x:160,y:160},{x:140,y:160},{x:120,y:160},{x:100,y:160}],m:4};spAp();menu.classList.add('hidden');mBtn.classList.remove('hidden');tc.style.opacity=bot?.2:1}
-function showM(){run=0;path=[];menu.classList.remove('hidden');mBtn.classList.add('hidden')}
-document.getElementById('bHum').onclick=()=>start(0);document.getElementById('bBot').onclick=()=>start(1);mBtn.onclick=showM;
-function dir(dx,dy){if(bot||!run)return;if(dx&&!sn.dx){sn.dx=dx;sn.dy=0}if(dy&&!sn.dy){sn.dy=dy;sn.dx=0}}
-document.getElementById('u').onclick=()=>dir(0,-G);document.getElementById('d').onclick=()=>dir(0,G);document.getElementById('l').onclick=()=>dir(-G,0);document.getElementById('r').onclick=()=>dir(G,0);
-document.onkeydown=e=>{if(e.key=='ArrowLeft')dir(-G,0);if(e.key=='ArrowUp')dir(0,-G);if(e.key=='ArrowRight')dir(G,0);if(e.key=='ArrowDown')dir(0,G)};
 
-function bfs(sx,sy,tx,ty,cells,ignoreTail){
-  const bs=new Set();
-  const end=ignoreTail?cells.length-1:cells.length;
-  for(let i=0;i<end;i++)bs.add(cells[i].x+','+cells[i].y);
-  let q=[],vis=new Set([sx+','+sy]);
-  for(let d of D){
-    if(cells===sn.c&&d.dx==-sn.dx&&d.dy==-sn.dy)continue;
-    let nx=(sx+d.dx+c.width)%c.width,ny=(sy+d.dy+c.height)%c.height,k=nx+','+ny;
-    if(nx==tx&&ny==ty)return[{x:nx,y:ny}];
-    if(!bs.has(k)){vis.add(k);q.push({x:nx,y:ny,p:[{x:nx,y:ny}]})}
+// Строим замкнутый Гамильтонов цикл на 300 клеток (без единой пустой дыры)
+const H_IDX=Array.from({length:H},()=>Array(W).fill(0));
+const H_PATH=[];
+(function buildCycle(){
+  let idx=0;
+  for(let x=0;x<W;x++){H_IDX[0][x]=idx++;H_PATH.push({x,y:0})}
+  for(let x=W-1;x>=0;x--){
+    if((W-1-x)%2===0){for(let y=1;y<H;y++){H_IDX[y][x]=idx++;H_PATH.push({x,y})}}
+    else{for(let y=H-1;y>=1;y--){H_IDX[y][x]=idx++;H_PATH.push({x,y})}}
   }
-  while(q.length){
-    let u=q.shift();
-    for(let d of D){
-      let nx=(u.x+d.dx+c.width)%c.width,ny=(u.y+d.dy+c.height)%c.height,k=nx+','+ny;
-      if(nx==tx&&ny==ty)return u.p.concat([{x:nx,y:ny}]);
-      if(!vis.has(k)&&!bs.has(k)){vis.add(k);q.push({x:nx,y:ny,p:u.p.concat([{x:nx,y:ny}])})}
-    }
+})();
+
+function spAp(){
+  if(sn.c.length>=MAX){
+    run=0;document.getElementById('wSc').innerText=sc;
+    win.classList.remove('hidden');mBtn.classList.add('hidden');
+    if(tg&&tg.HapticFeedback)tg.HapticFeedback.notificationOccurred('success');
+    return;
   }
-  return null;
+  let free=[];
+  const occ=new Set(sn.c.map(e=>e.x+','+e.y));
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(!occ.has(x+','+y))free.push({x,y});
+  ap=free[rnd(free.length)];
 }
+
+function start(b){
+  bot=b;run=1;lim=+spd.value;sc=0;scEl.innerText=0;
+  sn={x:3,y:0,dx:1,dy:0,c:[{x:3,y:0},{x:2,y:0},{x:1,y:0},{x:0,y:0}],m:4};
+  win.classList.add('hidden');menu.classList.add('hidden');mBtn.classList.remove('hidden');
+  tc.style.opacity=bot?.2:1;spAp();
+}
+function showM(){run=0;win.classList.add('hidden');menu.classList.remove('hidden');mBtn.classList.add('hidden')}
+document.getElementById('bHum').onclick=()=>start(0);document.getElementById('bBot').onclick=()=>start(1);
+document.getElementById('bAgn').onclick=()=>start(bot);document.getElementById('bWinM').onclick=showM;mBtn.onclick=showM;
+
+function dir(dx,dy){if(bot||!run)return;if(dx&&!sn.dx){sn.dx=dx;sn.dy=0}if(dy&&!sn.dy){sn.dy=dy;sn.dx=0}}
+document.getElementById('u').onclick=()=>dir(0,-1);document.getElementById('d').onclick=()=>dir(0,1);
+document.getElementById('l').onclick=()=>dir(-1,0);document.getElementById('r').onclick=()=>dir(1,0);
+document.onkeydown=e=>{if(e.key=='ArrowLeft')dir(-1,0);if(e.key=='ArrowUp')dir(0,-1);if(e.key=='ArrowRight')dir(1,0);if(e.key=='ArrowDown')dir(0,1)};
+
+function distCycle(a,b){return(b-a+MAX)%MAX}
 
 function ai(){
-  let pToApple=bfs(sn.x,sn.y,ap.x,ap.y,sn.c,true);
-  if(pToApple){
-    let sim=[...pToApple].reverse().concat(sn.c);
-    sim.length=sn.c.length+1;
-    let tail=sim[sim.length-1];
-    if(bfs(sim[0].x,sim[0].y,tail.x,tail.y,sim,true)){
-      path=pToApple;sn.dx=(pToApple[0].x-sn.x+c.width)%c.width;if(sn.dx>G)sn.dx-=c.width;
-      sn.dy=(pToApple[0].y-sn.y+c.height)%c.height;if(sn.dy>G)sn.dy-=c.height;return;
+  const headIdx=H_IDX[sn.y][sn.x];
+  const tail=sn.c[sn.c.length-1];
+  const tailIdx=H_IDX[tail.y][tail.x];
+  const appleIdx=H_IDX[ap.y][ap.x];
+  const distToApple=distCycle(headIdx,appleIdx);
+  const distToTail=distCycle(headIdx,tailIdx);
+  const occ=new Set(sn.c.slice(0,-1).map(e=>e.x+','+e.y));
+
+  // Ищем безопасный срез по циклу (не обгоняем хвост и не пропускаем яблоко)
+  let bestStep=null,bestJump=0;
+  const dirs=[{dx:1,dy:0},{dx:-1,dy:0},{dx:0,dy:1},{dx:0,dy:-1}];
+  for(let d of dirs){
+    if(d.dx===-sn.dx&&d.dy===-sn.dy)continue;
+    let nx=sn.x+d.dx,ny=sn.y+d.dy;
+    if(nx<0||nx>=W||ny<0||ny>=H||occ.has(nx+','+ny))continue;
+    let nIdx=H_IDX[ny][nx];
+    let jump=distCycle(headIdx,nIdx);
+    // Срез разрешён только пока змейка меньше 75% поля и строго между головой, яблоком и хвостом
+    if(sn.c.length<MAX*0.75 && jump>bestJump && jump<=distToApple && (distToTail===0 || jump<distToTail-2)){
+      bestJump=jump;bestStep=d;
     }
   }
-  path=[];let best=null,maxDist=-1;
-  const bs=new Set();for(let i=0;i<sn.c.length-1;i++)bs.add(sn.c[i].x+','+sn.c[i].y);
-  for(let d of D){
-    if(d.dx==-sn.dx&&d.dy==-sn.dy)continue;
-    let nx=(sn.x+d.dx+c.width)%c.width,ny=(sn.y+d.dy+c.height)%c.height;
-    if(!bs.has(nx+','+ny)){
-      let sim=[{x:nx,y:ny}].concat(sn.c.slice(0,-1));
-      let tail=sim[sim.length-1];
-      let pTail=bfs(nx,ny,tail.x,tail.y,sim,true);
-      let score=pTail?pTail.length+100:0;
-      if(score>maxDist){maxDist=score;best=d}
-    }
-  }
-  if(best){sn.dx=best.dx;sn.dy=best.dy}
+  if(bestStep){sn.dx=bestStep.dx;sn.dy=bestStep.dy;return}
+
+  // Базовый шаг строго по Гамильтонову циклу (гарантирует 0 дыр)
+  const nextCell=H_PATH[(headIdx+1)%MAX];
+  sn.dx=nextCell.x-sn.x;sn.dy=nextCell.y-sn.y;
 }
 
-function loop(){requestAnimationFrame(loop);if(!run||++cnt<lim)return;cnt=0;ctx.clearRect(0,0,c.width,c.height);if(bot)ai();sn.x=(sn.x+sn.dx+c.width)%c.width;sn.y=(sn.y+sn.dy+c.height)%c.height;sn.c.unshift({x:sn.x,y:sn.y});if(sn.c.length>sn.m)sn.c.pop();if(bot&&path.length){ctx.fillStyle='rgba(0,210,255,.25)';path.forEach(s=>ctx.fillRect(s.x+6,s.y+6,G-12,G-12))}ctx.fillStyle='#ff3b30';ctx.fillRect(ap.x+1,ap.y+1,G-2,G-2);sn.c.forEach((e,i)=>{ctx.fillStyle=i?(bot?'#00d2ff':'#32d74b'):(bot?'#007bff':'#248a3d');ctx.fillRect(e.x+1,e.y+1,G-2,G-2);if(e.x==ap.x&&e.y==ap.y){sn.m++;scEl.innerText=++sc;if(sc>hs)hsEl.innerText=hs=sc;if(tg&&tg.HapticFeedback)tg.HapticFeedback.impactOccurred('light');spAp()}for(let j=i+1;j<sn.c.length;j++)if(e.x==sn.c[j].x&&e.y==sn.c[j].y){if(tg&&tg.HapticFeedback)tg.HapticFeedback.notificationOccurred('error');start(bot)}})}
+function loop(){
+  requestAnimationFrame(loop);if(!run||++cnt<lim)return;cnt=0;
+  ctx.clearRect(0,0,c.width,c.height);
+  if(bot)ai();
+  sn.x=(sn.x+sn.dx+W)%W;sn.y=(sn.y+sn.dy+H)%H;
+  sn.c.unshift({x:sn.x,y:sn.y});if(sn.c.length>sn.m)sn.c.pop();
+
+  ctx.fillStyle='#ff3b30';ctx.fillRect(ap.x*G+1,ap.y*G+1,G-2,G-2);
+  sn.c.forEach((e,i)=>{
+    ctx.fillStyle=i?(bot?'#00d2ff':'#32d74b'):(bot?'#007bff':'#248a3d');
+    ctx.fillRect(e.x*G+1,e.y*G+1,G-2,G-2);
+    if(e.x===ap.x&&e.y===ap.y){
+      sn.m++;scEl.innerText=++sc;if(sc>hs)hsEl.innerText=hs=sc;
+      if(tg&&tg.HapticFeedback)tg.HapticFeedback.impactOccurred('light');
+      spAp();
+    }
+    for(let j=i+1;j<sn.c.length;j++)if(e.x===sn.c[j].x&&e.y===sn.c[j].y){
+      if(tg&&tg.HapticFeedback)tg.HapticFeedback.notificationOccurred('error');start(bot);
+    }
+  });
+}
 requestAnimationFrame(loop);
 </script>
 </body>
