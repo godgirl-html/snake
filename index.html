@@ -7,22 +7,19 @@
 <script src="https://telegram.org"></script>
 <style>
 body{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#161616;color:#fff;font-family:sans-serif;user-select:none;overflow:hidden}
-.header{display:flex;justify-content:space-between;align-items:center;width:300px;margin-bottom:10px}
+.header{display:flex;justify-content:space-between;align-items:center;width:340px;margin-bottom:10px}
 .stats{display:flex;gap:15px;font-size:18px;font-weight:bold}
-.box{position:relative;width:300px;height:400px}
+.box{position:relative;width:340px;height:340px}
 canvas{border:2px solid #444;background:#0a0a0a;display:block}
-#menu,#win{position:absolute;top:2px;left:2px;width:300px;height:400px;background:rgba(15,15,15,.95);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:10;text-align:center}
+#menu{position:absolute;top:2px;left:2px;width:340px;height:340px;background:rgba(15,15,15,.95);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:10}
 h1{margin:0 0 8px;letter-spacing:3px;color:#32d74b}
-#win h1{color:#00d2ff;letter-spacing:1px;font-size:26px}
-p{margin:0 0 10px;color:#ccc;font-size:15px}
 select{padding:6px 10px;background:#2c2c2c;color:#fff;border:1px solid #555;border-radius:6px}
 button{padding:12px 20px;font-size:16px;font-weight:bold;cursor:pointer;border:none;border-radius:8px;background:#28a745;color:#fff;width:220px}
 button.bot{background:#007bff}
 button.sm{padding:6px 12px;font-size:14px;width:auto;background:#3a3a3a}
 .hidden{display:none!important}
-.ctrl{display:grid;grid-template-columns:repeat(3,65px);grid-template-rows:repeat(2,50px);gap:8px;margin-top:12px}
-.cbtn{width:65px;height:50px;background:#2c2c2c;border:1px solid #444;border-radius:10px;font-size:22px;padding:0;color:#fff}
-.cbtn:active{background:#444}
+.ctrl{display:grid;grid-template-columns:repeat(3,65px);grid-template-rows:repeat(2,55px);gap:8px;margin-top:15px}
+.cbtn{width:65px;height:55px;background:#2c2c2c;border:1px solid #444;border-radius:10px;font-size:22px;padding:0}
 </style>
 </head>
 <body>
@@ -31,18 +28,12 @@ button.sm{padding:6px 12px;font-size:14px;width:auto;background:#3a3a3a}
 <button type="button" id="mBtn" class="sm hidden">В меню</button>
 </div>
 <div class="box">
-<canvas id="g" width="300" height="400"></canvas>
+<canvas id="g" width="340" height="340"></canvas>
 <div id="menu">
 <h1>ЗМЕЙКА</h1>
-<div>Скорость: <select id="spd"><option value="14">Медленная</option><option value="9" selected>Средняя</option><option value="5">Быстрая</option><option value="1">Максимум (бот)</option></select></div>
+<div>Скорость: <select id="spd"><option value="22">Медленная</option><option value="14" selected>Средняя</option><option value="9">Быстрая</option><option value="1">Максимум (бот)</option></select></div>
 <button type="button" id="bHum">Играть самому</button>
 <button type="button" id="bBot" class="bot">Запустить Бота (ИИ)</button>
-</div>
-<div id="win" class="hidden">
-<h1>ПОБЕДА! 🏆</h1>
-<p>Заполнены все 300 клеток!<br>Финальный счёт: <b id="winSc">296</b></p>
-<button type="button" id="bAgain" class="bot">Сыграть ещё раз</button>
-<button type="button" id="bWinMenu" class="sm">В главное меню</button>
 </div>
 </div>
 <div class="ctrl" id="tc">
@@ -51,129 +42,68 @@ button.sm{padding:6px 12px;font-size:14px;width:auto;background:#3a3a3a}
 </div>
 <script>
 const tg=window.Telegram?window.Telegram.WebApp:null;if(tg)tg.expand();
-const c=document.getElementById('g'),ctx=c.getContext('2d'),scEl=document.getElementById('sc'),hsEl=document.getElementById('hs'),menu=document.getElementById('menu'),win=document.getElementById('win'),winSc=document.getElementById('winSc'),mBtn=document.getElementById('mBtn'),spd=document.getElementById('spd'),tc=document.getElementById('tc');
-const G=20,COLS=c.width/G,ROWS=c.height/G;
-let sc=0,hs=0,cnt=0,lim=9,run=0,bot=0,sn={},ap={};
+const c=document.getElementById('g'),ctx=c.getContext('2d'),scEl=document.getElementById('sc'),hsEl=document.getElementById('hs'),menu=document.getElementById('menu'),mBtn=document.getElementById('mBtn'),spd=document.getElementById('spd'),tc=document.getElementById('tc');
+const G=20,T=c.width/G;let sc=0,hs=0,cnt=0,lim=14,run=0,bot=0,sn={},ap={},path=[];
 const rnd=m=>Math.floor(Math.random()*m);
-
-// Замкнутый Гамильтонов цикл (15x20 = 300 клеток)
-const cycle=[];
-for(let y=0;y<ROWS;y++)cycle.push({x:0,y});
-for(let y=ROWS-1;y>=0;y--){
-  if((ROWS-1-y)%2===0){for(let x=1;x<COLS;x++)cycle.push({x,y})}
-  else{for(let x=COLS-1;x>=1;x--)cycle.push({x,y})}
-}
-const posIdx=Array.from({length:COLS},()=>Array(ROWS).fill(0));
-cycle.forEach((p,i)=>posIdx[p.x][p.y]=i);
-
-function spAp(){
-  if(sn.c.length>=COLS*ROWS){
-    run=0;
-    winSc.innerText=sc;
-    win.classList.remove('hidden');
-    mBtn.classList.add('hidden');
-    if(tg&&tg.HapticFeedback)tg.HapticFeedback.notificationOccurred('success');
-    return;
-  }
-  let v=0;
-  while(!v){ap.x=rnd(COLS)*G;ap.y=rnd(ROWS)*G;v=!sn.c.some(e=>e.x===ap.x&&e.y===ap.y)}
-}
-
-function start(b){
-  bot=b;run=1;lim=+spd.value;sc=0;scEl.innerText=0;
-  sn={x:0,y:3*G,dx:0,dy:G,c:[{x:0,y:3*G},{x:0,y:2*G},{x:0,y:G},{x:0,y:0}],m:4};
-  win.classList.add('hidden');
-  menu.classList.add('hidden');
-  mBtn.classList.remove('hidden');
-  tc.style.opacity=bot?.2:1;
-  spAp();
-}
-
-function showM(){run=0;win.classList.add('hidden');menu.classList.remove('hidden');mBtn.classList.add('hidden')}
-document.getElementById('bHum').onclick=()=>start(0);
-document.getElementById('bBot').onclick=()=>start(1);
-document.getElementById('bAgain').onclick=()=>start(bot);
-document.getElementById('bWinMenu').onclick=showM;
-mBtn.onclick=showM;
-
+const D=[{dx:G,dy:0},{dx:-G,dy:0},{dx:0,dy:G},{dx:0,dy:-G}];
+function spAp(){if(sn.c.length>=T*T){showM();return}let v=0;while(!v){ap.x=rnd(T)*G;ap.y=rnd(T)*G;v=!sn.c.some(e=>e.x===ap.x&&e.y===ap.y)}}
+function start(b){bot=b;run=1;lim=+spd.value;sc=0;path=[];scEl.innerText=0;sn={x:160,y:160,dx:G,dy:0,c:[{x:160,y:160},{x:140,y:160},{x:120,y:160},{x:100,y:160}],m:4};spAp();menu.classList.add('hidden');mBtn.classList.remove('hidden');tc.style.opacity=bot?.2:1}
+function showM(){run=0;path=[];menu.classList.remove('hidden');mBtn.classList.add('hidden')}
+document.getElementById('bHum').onclick=()=>start(0);document.getElementById('bBot').onclick=()=>start(1);mBtn.onclick=showM;
 function dir(dx,dy){if(bot||!run)return;if(dx&&!sn.dx){sn.dx=dx;sn.dy=0}if(dy&&!sn.dy){sn.dy=dy;sn.dx=0}}
-document.getElementById('u').onclick=()=>dir(0,-G);
-document.getElementById('d').onclick=()=>dir(0,G);
-document.getElementById('l').onclick=()=>dir(-G,0);
-document.getElementById('r').onclick=()=>dir(G,0);
+document.getElementById('u').onclick=()=>dir(0,-G);document.getElementById('d').onclick=()=>dir(0,G);document.getElementById('l').onclick=()=>dir(-G,0);document.getElementById('r').onclick=()=>dir(G,0);
 document.onkeydown=e=>{if(e.key=='ArrowLeft')dir(-G,0);if(e.key=='ArrowUp')dir(0,-G);if(e.key=='ArrowRight')dir(G,0);if(e.key=='ArrowDown')dir(0,G)};
 
-function ai(){
-  const hx=sn.x/G,hy=sn.y/G;
-  const tail=sn.c[sn.c.length-1];
-  const hIdx=posIdx[hx][hy];
-  const tIdx=posIdx[tail.x/G][tail.y/G];
-  const fIdx=posIdx[ap.x/G][ap.y/G];
-  const total=cycle.length;
-
-  const dist=(a,b)=>(b-a+total)%total;
-  const dFood=dist(hIdx,fIdx);
-  const dTail=dist(hIdx,tIdx);
-
-  let best=cycle[(hIdx+1)%total];
-  let minFood=dFood;
-
-  if(sn.c.length<total*0.75){
-    const dirs=[{x:hx+1,y:hy},{x:hx-1,y:hy},{x:hx,y:hy+1},{x:hx,y:hy-1}];
-    for(const n of dirs){
-      if(n.x<0||n.x>=COLS||n.y<0||n.y>=ROWS)continue;
-      if(sn.c.some(s=>s.x===n.x*G&&s.y===n.y*G))continue;
-      const nIdx=posIdx[n.x][n.y];
-      const step=dist(hIdx,nIdx);
-      const newFood=dist(nIdx,fIdx);
-      if(step<dTail&&newFood<minFood){minFood=newFood;best=n}
+function bfs(sx,sy,tx,ty,cells,ignoreTail){
+  const bs=new Set();
+  const end=ignoreTail?cells.length-1:cells.length;
+  for(let i=0;i<end;i++)bs.add(cells[i].x+','+cells[i].y);
+  let q=[],vis=new Set([sx+','+sy]);
+  for(let d of D){
+    if(cells===sn.c&&d.dx==-sn.dx&&d.dy==-sn.dy)continue;
+    let nx=(sx+d.dx+c.width)%c.width,ny=(sy+d.dy+c.height)%c.height,k=nx+','+ny;
+    if(nx==tx&&ny==ty)return[{x:nx,y:ny}];
+    if(!bs.has(k)){vis.add(k);q.push({x:nx,y:ny,p:[{x:nx,y:ny}]})}
+  }
+  while(q.length){
+    let u=q.shift();
+    for(let d of D){
+      let nx=(u.x+d.dx+c.width)%c.width,ny=(u.y+d.dy+c.height)%c.height,k=nx+','+ny;
+      if(nx==tx&&ny==ty)return u.p.concat([{x:nx,y:ny}]);
+      if(!vis.has(k)&&!bs.has(k)){vis.add(k);q.push({x:nx,y:ny,p:u.p.concat([{x:nx,y:ny}])})}
     }
   }
-  sn.dx=(best.x-hx)*G;
-  sn.dy=(best.y-hy)*G;
+  return null;
 }
 
-function drawGrid(){
-  ctx.strokeStyle='#1f1f22';
-  ctx.lineWidth=1;
-  for(let x=0;x<=c.width;x+=G){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,c.height);ctx.stroke()}
-  for(let y=0;y<=c.height;y+=G){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(c.width,y);ctx.stroke()}
-}
-
-function loop(){
-  requestAnimationFrame(loop);
-  if(!run||++cnt<lim)return;
-  cnt=0;
-  ctx.clearRect(0,0,c.width,c.height);
-  drawGrid();
-
-  if(bot)ai();
-  if(bot){sn.x+=sn.dx;sn.y+=sn.dy}
-  else{sn.x=(sn.x+sn.dx+c.width)%c.width;sn.y=(sn.y+sn.dy+c.height)%c.height}
-
-  sn.c.unshift({x:sn.x,y:sn.y});
-  if(sn.c.length>sn.m)sn.c.pop();
-
-  ctx.fillStyle='#ff3b30';
-  ctx.fillRect(ap.x+1,ap.y+1,G-2,G-2);
-
-  sn.c.forEach((e,i)=>{
-    ctx.fillStyle=i?(bot?'#00d2ff':'#32d74b'):(bot?'#007bff':'#248a3d');
-    ctx.fillRect(e.x+1,e.y+1,G-2,G-2);
-    if(e.x==ap.x&&e.y==ap.y){
-      sn.m++;scEl.innerText=++sc;
-      if(sc>hs)hsEl.innerText=hs=sc;
-      if(tg&&tg.HapticFeedback)tg.HapticFeedback.impactOccurred('light');
-      spAp();
+function ai(){
+  let pToApple=bfs(sn.x,sn.y,ap.x,ap.y,sn.c,true);
+  if(pToApple){
+    let sim=[...pToApple].reverse().concat(sn.c);
+    sim.length=sn.c.length+1;
+    let tail=sim[sim.length-1];
+    if(bfs(sim[0].x,sim[0].y,tail.x,tail.y,sim,true)){
+      path=pToApple;sn.dx=(pToApple[0].x-sn.x+c.width)%c.width;if(sn.dx>G)sn.dx-=c.width;
+      sn.dy=(pToApple[0].y-sn.y+c.height)%c.height;if(sn.dy>G)sn.dy-=c.height;return;
     }
-    for(let j=i+1;j<sn.c.length;j++){
-      if(e.x==sn.c[j].x&&e.y==sn.c[j].y){
-        if(tg&&tg.HapticFeedback)tg.HapticFeedback.notificationOccurred('error');
-        start(bot);
-      }
+  }
+  path=[];let best=null,maxDist=-1;
+  const bs=new Set();for(let i=0;i<sn.c.length-1;i++)bs.add(sn.c[i].x+','+sn.c[i].y);
+  for(let d of D){
+    if(d.dx==-sn.dx&&d.dy==-sn.dy)continue;
+    let nx=(sn.x+d.dx+c.width)%c.width,ny=(sn.y+d.dy+c.height)%c.height;
+    if(!bs.has(nx+','+ny)){
+      let sim=[{x:nx,y:ny}].concat(sn.c.slice(0,-1));
+      let tail=sim[sim.length-1];
+      let pTail=bfs(nx,ny,tail.x,tail.y,sim,true);
+      let score=pTail?pTail.length+100:0;
+      if(score>maxDist){maxDist=score;best=d}
     }
-  });
+  }
+  if(best){sn.dx=best.dx;sn.dy=best.dy}
 }
+
+function loop(){requestAnimationFrame(loop);if(!run||++cnt<lim)return;cnt=0;ctx.clearRect(0,0,c.width,c.height);if(bot)ai();sn.x=(sn.x+sn.dx+c.width)%c.width;sn.y=(sn.y+sn.dy+c.height)%c.height;sn.c.unshift({x:sn.x,y:sn.y});if(sn.c.length>sn.m)sn.c.pop();if(bot&&path.length){ctx.fillStyle='rgba(0,210,255,.25)';path.forEach(s=>ctx.fillRect(s.x+6,s.y+6,G-12,G-12))}ctx.fillStyle='#ff3b30';ctx.fillRect(ap.x+1,ap.y+1,G-2,G-2);sn.c.forEach((e,i)=>{ctx.fillStyle=i?(bot?'#00d2ff':'#32d74b'):(bot?'#007bff':'#248a3d');ctx.fillRect(e.x+1,e.y+1,G-2,G-2);if(e.x==ap.x&&e.y==ap.y){sn.m++;scEl.innerText=++sc;if(sc>hs)hsEl.innerText=hs=sc;if(tg&&tg.HapticFeedback)tg.HapticFeedback.impactOccurred('light');spAp()}for(let j=i+1;j<sn.c.length;j++)if(e.x==sn.c[j].x&&e.y==sn.c[j].y){if(tg&&tg.HapticFeedback)tg.HapticFeedback.notificationOccurred('error');start(bot)}})}
 requestAnimationFrame(loop);
 </script>
 </body>
